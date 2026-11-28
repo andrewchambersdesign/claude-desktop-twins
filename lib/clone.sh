@@ -186,11 +186,21 @@ _clone_customize() { # contents bundle_id label data_dir version helper entitlem
   # they match before it lets a process ask for or post notifications. Keep only
   # entitlements that do not need Anthropic's team id; no hardened runtime, so the
   # ad-hoc main binary may load the Anthropic-signed frameworks.
+  # CDT_SIGN_IDENTITY, or else a code-signing certificate named $CDT_SIGN_DEFAULT_NAME in the
+  # login keychain, gives every
+  # rebuild the same designated requirement, so macOS keeps the clone's Accessibility,
+  # Screen Recording and keychain grants across rebuilds. Ad-hoc ("-") changes the
+  # cdhash on each rebuild, and those grants then silently stop applying.
+  local sign="${CDT_SIGN_IDENTITY:-}"
+  if [ -z "$sign" ] && security find-identity -p codesigning 2>/dev/null | grep -q "\"$CDT_SIGN_DEFAULT_NAME\""; then
+    sign="$CDT_SIGN_DEFAULT_NAME"
+  fi
+  [ -n "$sign" ] || sign="-"
   step _write_entitlements "$ent" || return 1
-  step codesign --force --sign - --identifier "$bid" --entitlements "$ent" "$c/MacOS/Claude" 2>/dev/null || return 1
+  step codesign --force --sign "$sign" --identifier "$bid" --entitlements "$ent" "$c/MacOS/Claude" 2>/dev/null || return 1
   step cp "$helper" "$c/MacOS/cdt-helper" || return 1
-  step codesign --force --sign - --identifier "$bid" "$c/MacOS/cdt-helper" 2>/dev/null || return 1
-  step codesign --force --sign - "${c%/Contents}" 2>/dev/null || return 1
+  step codesign --force --sign "$sign" --identifier "$bid" "$c/MacOS/cdt-helper" 2>/dev/null || return 1
+  step codesign --force --sign "$sign" "${c%/Contents}" 2>/dev/null || return 1
   step codesign --verify --strict "${c%/Contents}" || return 1
 }
 
